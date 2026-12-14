@@ -327,7 +327,7 @@ fun buildScreen(act: Activity, back: Boolean, active: String): Screen {
                     Intent(act, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 )
                 "المحافظ" -> if (act !is WalletsActivity) act.startActivity(Intent(act, WalletsActivity::class.java))
-                "الحركات" -> act.startActivity(Intent(act, SoonActivity::class.java).putExtra("title", "الحركات"))
+                "الحركات" -> if (act !is TxsActivity) act.startActivity(Intent(act, TxsActivity::class.java))
                 else -> act.startActivity(Intent(act, SoonActivity::class.java).putExtra("title", "التقارير"))
             }
         }

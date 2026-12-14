@@ -213,8 +213,9 @@ class SettingsActivity : Activity() {
             row.addView(text(this, opts[i], 15f, p.ink, mode == i))
             row.addView(View(this), lp(0, 0, 1f))
             if (mode == i) {
-                val chk = text(this, "✓", 15f, p.accent, true)
-                row.addView(chk)
+                val chk = View(this)
+                chk.background = shape(this, p.accent, 5f)
+                row.addView(chk, lp(dp(this, 10f), dp(this, 10f)))
             }
             row.setOnClickListener {
                 Theme.setMode(this, i)

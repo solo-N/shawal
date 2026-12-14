@@ -10,6 +10,7 @@ class Wallet(val id: Long, val name: String, val kind: String, val balance: Long
 class Cat(val id: Long, val name: String)
 class CatLine(val id: Long, val name: String, val spent: Long, val limit: Long)
 class DaySpend(val day: Int, val cents: Long)
+class TxRow(val id: Long, val cat: String, val wallet: String, val cents: Long, val day: Int, val month: Int)
 
 class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null, 1) {
 
@@ -160,6 +161,24 @@ class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null,
         readableDatabase.rawQuery("SELECT IFNULL(SUM(amount),0) FROM txns WHERE dir=0 AND cat_id=? AND ts>=? AND ts<?",
             arrayOf(catId.toString(), s.toString(), e.toString())).use { r -> if (r.moveToNext()) v = r.getLong(0) }
         return v
+    }
+
+    fun txnsThisMonth(): List<TxRow> {
+        val (s, e) = monthRange()
+        val out = ArrayList<TxRow>()
+        val sql = "SELECT t.id, IFNULL(c.name,'من غير قسم'), w.name, t.amount," +
+                " CAST(strftime('%d', t.ts/1000, 'unixepoch', 'localtime') AS INTEGER)," +
+                " CAST(strftime('%m', t.ts/1000, 'unixepoch', 'localtime') AS INTEGER)" +
+                " FROM txns t LEFT JOIN cats c ON c.id=t.cat_id LEFT JOIN wallets w ON w.id=t.wallet_id" +
+                " WHERE t.dir=0 AND t.ts>=? AND t.ts<? ORDER BY t.ts DESC"
+        readableDatabase.rawQuery(sql, arrayOf(s.toString(), e.toString())).use { r ->
+            while (r.moveToNext()) out.add(TxRow(r.getLong(0), r.getString(1), r.getString(2), r.getLong(3), r.getInt(4), r.getInt(5)))
+        }
+        return out
+    }
+
+    fun deleteTxn(id: Long) {
+        writableDatabase.delete("txns", "id=?", arrayOf(id.toString()))
     }
 
     fun txCount(): Long {
