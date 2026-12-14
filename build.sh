@@ -11,8 +11,8 @@ export PATH=$JDK/bin:$PATH
 R=$(cd "$(dirname "$0")" && pwd)
 B=$R/build
 rm -rf "$B"; mkdir -p "$B/gen" "$B/cls"
-VER=${VER:-0.1.0}
-VC=${VC:-1}
+VER=${VER:-0.2.0}
+VC=${VC:-2}
 
 $BT/aapt2 compile --dir "$R/res" -o "$B/res.zip"
 $BT/aapt2 link -o "$B/app-unsigned.apk" -I "$AJ" --manifest "$R/AndroidManifest.xml" \

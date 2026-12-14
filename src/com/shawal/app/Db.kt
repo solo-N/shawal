@@ -11,8 +11,11 @@ class Cat(val id: Long, val name: String)
 class CatLine(val id: Long, val name: String, val spent: Long, val limit: Long)
 class DaySpend(val day: Int, val cents: Long)
 class TxRow(val id: Long, val cat: String, val wallet: String, val cents: Long, val day: Int, val month: Int)
+class Debt(val id: Long, val person: String, val cents: Long, val dir: Int, val note: String)
+class Goal(val id: Long, val name: String, val target: Long, val saved: Long, val monthly: Long)
+class GoldRow(val id: Long, val karat: Int, val grams: Double)
 
-class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null, 1) {
+class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE wallets(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, opening INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0)")
@@ -21,6 +24,7 @@ class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null,
         db.execSQL("CREATE TABLE budgets(month TEXT PRIMARY KEY, total INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE budget_cats(month TEXT NOT NULL, cat_id INTEGER NOT NULL, lim INTEGER NOT NULL, PRIMARY KEY(month, cat_id))")
         db.execSQL("CREATE INDEX tx_ts ON txns(ts)")
+        makeNewTables(db)
         val cats = arrayOf("أكل وشرب", "فواتير", "مواصلات", "بيت", "صحة", "تعليم")
         for (i in cats.indices) {
             val v = ContentValues()
@@ -29,10 +33,26 @@ class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null,
         }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+    private fun makeNewTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS debts(id INTEGER PRIMARY KEY AUTOINCREMENT, person TEXT NOT NULL, amount INTEGER NOT NULL, dir INTEGER NOT NULL, note TEXT, ts INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS goals(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, target INTEGER NOT NULL, saved INTEGER NOT NULL DEFAULT 0, monthly INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS gold(id INTEGER PRIMARY KEY AUTOINCREMENT, karat INTEGER NOT NULL, grams REAL NOT NULL, ts INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        makeNewTables(db)
+    }
 
     private fun monthRange(): Pair<Long, Long> {
         val c = Calendar.getInstance()
+        val y = c.get(Calendar.YEAR); val m = c.get(Calendar.MONTH)
+        return Pair(monthStart(y, m), monthEnd(y, m))
+    }
+
+    private fun lastMonthRange(): Pair<Long, Long> {
+        val c = Calendar.getInstance()
+        c.add(Calendar.MONTH, -1)
         val y = c.get(Calendar.YEAR); val m = c.get(Calendar.MONTH)
         return Pair(monthStart(y, m), monthEnd(y, m))
     }
@@ -87,18 +107,18 @@ class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null,
         return out
     }
 
-    fun daysInMonth(): Int {
-        val c = Calendar.getInstance()
-        return c.getActualMaximum(Calendar.DAY_OF_MONTH)
-    }
+    fun daysInMonth(): Int = Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)
 
     fun today(): Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
 
-    fun spentThisMonth(): Long {
-        val (s, e) = monthRange()
+    fun spentThisMonth(): Long = spentBetween(monthRange())
+
+    fun spentLastMonth(): Long = spentBetween(lastMonthRange())
+
+    private fun spentBetween(r: Pair<Long, Long>): Long {
         var v = 0L
         readableDatabase.rawQuery("SELECT IFNULL(SUM(amount),0) FROM txns WHERE dir=0 AND ts>=? AND ts<?",
-            arrayOf(s.toString(), e.toString())).use { r -> if (r.moveToNext()) v = r.getLong(0) }
+            arrayOf(r.first.toString(), r.second.toString())).use { c -> if (c.moveToNext()) v = c.getLong(0) }
         return v
     }
 
@@ -181,9 +201,88 @@ class Db(c: Context) : SQLiteOpenHelper(c.applicationContext, "shawal.db", null,
         writableDatabase.delete("txns", "id=?", arrayOf(id.toString()))
     }
 
-    fun txCount(): Long {
+    // ---------- debts ----------
+    fun debts(): List<Debt> {
+        val out = ArrayList<Debt>()
+        readableDatabase.rawQuery("SELECT id,person,amount,dir,IFNULL(note,'') FROM debts WHERE done=0 ORDER BY ts DESC", null).use { r ->
+            while (r.moveToNext()) out.add(Debt(r.getLong(0), r.getString(1), r.getLong(2), r.getInt(3), r.getString(4)))
+        }
+        return out
+    }
+
+    fun addDebt(person: String, cents: Long, dir: Int, note: String) {
+        val v = ContentValues()
+        v.put("person", person); v.put("amount", cents); v.put("dir", dir)
+        v.put("note", note); v.put("ts", System.currentTimeMillis())
+        writableDatabase.insert("debts", null, v)
+    }
+
+    fun settleDebt(id: Long) {
+        val v = ContentValues()
+        v.put("done", 1)
+        writableDatabase.update("debts", v, "id=?", arrayOf(id.toString()))
+    }
+
+    // ---------- goals ----------
+    fun goals(): List<Goal> {
+        val out = ArrayList<Goal>()
+        readableDatabase.rawQuery("SELECT id,name,target,saved,monthly FROM goals ORDER BY ts", null).use { r ->
+            while (r.moveToNext()) out.add(Goal(r.getLong(0), r.getString(1), r.getLong(2), r.getLong(3), r.getLong(4)))
+        }
+        return out
+    }
+
+    fun addGoal(name: String, target: Long, monthly: Long) {
+        val v = ContentValues()
+        v.put("name", name); v.put("target", target); v.put("saved", 0); v.put("monthly", monthly)
+        v.put("ts", System.currentTimeMillis())
+        writableDatabase.insert("goals", null, v)
+    }
+
+    fun addToGoal(id: Long, cents: Long) {
+        writableDatabase.execSQL("UPDATE goals SET saved = saved + ? WHERE id = ?", arrayOf(cents, id))
+    }
+
+    fun deleteGoal(id: Long) {
+        writableDatabase.delete("goals", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---------- gold ----------
+    fun goldRows(): List<GoldRow> {
+        val out = ArrayList<GoldRow>()
+        readableDatabase.rawQuery("SELECT id,karat,grams FROM gold ORDER BY karat DESC", null).use { r ->
+            while (r.moveToNext()) out.add(GoldRow(r.getLong(0), r.getInt(1), r.getDouble(2)))
+        }
+        return out
+    }
+
+    fun addGold(karat: Int, grams: Double) {
+        val v = ContentValues()
+        v.put("karat", karat); v.put("grams", grams); v.put("ts", System.currentTimeMillis())
+        writableDatabase.insert("gold", null, v)
+    }
+
+    fun deleteGold(id: Long) {
+        writableDatabase.delete("gold", "id=?", arrayOf(id.toString()))
+    }
+
+    fun goldPrice(): Long {
         var v = 0L
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM txns", null).use { r -> if (r.moveToNext()) v = r.getLong(0) }
+        readableDatabase.rawQuery("SELECT v FROM kv WHERE k='gold21'", null).use { r -> if (r.moveToNext()) v = r.getLong(0) }
         return v
+    }
+
+    fun setGoldPrice(cents: Long) {
+        val v = ContentValues()
+        v.put("k", "gold21"); v.put("v", cents)
+        writableDatabase.insertWithOnConflict("kv", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun goldTotal(): Long {
+        val price = goldPrice()
+        if (price <= 0) return 0
+        var total = 0.0
+        for (g in goldRows()) total += g.grams * price * (g.karat / 21.0)
+        return Math.round(total)
     }
 }
