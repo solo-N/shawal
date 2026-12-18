@@ -66,13 +66,13 @@ fun vcol(c: Context): LinearLayout {
     return l
 }
 
-fun card(c: Context, p: Pal, radiusDp: Float = 12f): LinearLayout {
+fun card(c: Context, p: Pal, radiusDp: Float = 20f): LinearLayout {
     val l = vcol(c)
     l.background = shape(c, p.surface, radiusDp, p.border, 1f)
     return l
 }
 
-fun heroCard(c: Context, p: Pal, radiusDp: Float = 12f): LinearLayout {
+fun heroCard(c: Context, p: Pal, radiusDp: Float = 20f): LinearLayout {
     val l = vcol(c)
     l.background = shape(c, p.accent, radiusDp)
     l.elevation = dp(c, 6f).toFloat()
@@ -183,6 +183,24 @@ class IconView(c: Context, val kind: String, val col: Int) : View(c) {
                     fill.style = Paint.Style.FILL
                     canvas.drawCircle(kx, y, s * 0.10f, fill)
                 }
+            }
+            "people" -> {
+                canvas.drawCircle(cx - s * 0.14f, cy - s * 0.18f, s * 0.15f, p)
+                canvas.drawArc(RectF(cx - s * 0.40f, cy, cx + s * 0.12f, cy + s * 0.44f), 180f, 180f, false, p)
+                canvas.drawCircle(cx + s * 0.21f, cy - s * 0.10f, s * 0.11f, p)
+                canvas.drawArc(RectF(cx + s * 0.08f, cy + s * 0.06f, cx + s * 0.44f, cy + s * 0.40f), 180f, 180f, false, p)
+            }
+            "target" -> {
+                canvas.drawCircle(cx, cy, s * 0.33f, p)
+                canvas.drawCircle(cx, cy, s * 0.19f, p)
+                val f = Paint(Paint.ANTI_ALIAS_FLAG)
+                f.color = col
+                f.style = Paint.Style.FILL
+                canvas.drawCircle(cx, cy, s * 0.06f, f)
+            }
+            "coin" -> {
+                canvas.drawCircle(cx, cy, s * 0.32f, p)
+                canvas.drawCircle(cx, cy, s * 0.19f, p)
             }
             else -> {
                 val heights = floatArrayOf(0.16f, 0.30f, 0.44f)
@@ -315,33 +333,56 @@ fun buildScreen(act: Activity, back: Boolean, active: String): Screen {
     slp.bottomMargin = dp(act, 86f)
     root.addView(scroll, slp)
 
-    // ---- bottom bar ----
+    // ---- bottom bar: five slots with زود in the middle, as approved ----
     val bb = vrow(act)
-    bb.background = shape(act, p.surface, 18f, p.border, 1f)
+    bb.background = shape(act, p.surface, 26f, p.border, 1f)
     bb.elevation = dp(act, 10f).toFloat()
-    val tabs = arrayOf("الرئيسية", "الحركات", "المحافظ", "التقارير")
-    val kinds = arrayOf("home", "list", "wallet", "chart")
-    for (i in tabs.indices) {
-        val on = tabs[i] == active
-        val col = if (on) p.accent else p.muted
-        val tab = vcol(act)
-        tab.gravity = Gravity.CENTER
-        tab.addView(IconView(act, kinds[i], col), lp(dp(act, 25f), dp(act, 25f)))
-        val lb = text(act, tabs[i], 12f, col, on)
-        val llp = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        llp.topMargin = dp(act, 4f)
-        tab.addView(lb, llp)
-        if (on) {
-            val dot = View(act)
-            dot.background = shape(act, p.accent, 2.5f)
-            val dlp = lp(dp(act, 5f), dp(act, 5f))
-            dlp.topMargin = dp(act, 3f)
-            tab.addView(dot, dlp)
+    bb.setPadding(dp(act, 5f), 0, dp(act, 5f), 0)
+    val slots = arrayOf("الرئيسية", "الحركات", "زود", "المحافظ", "التقارير")
+    val kinds = arrayOf("home", "list", "plus", "wallet", "chart")
+    for (i in slots.indices) {
+        val name = slots[i]
+        if (name == "زود") {
+            val cell = vcol(act)
+            cell.gravity = Gravity.CENTER
+            val disc = FrameLayout(act)
+            disc.background = shape(act, p.accent, 21f)
+            disc.elevation = dp(act, 8f).toFloat()
+            val plus = text(act, "+", 24f, p.onAccent, false)
+            plus.gravity = Gravity.CENTER
+            plus.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            disc.addView(
+                plus,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            )
+            cell.addView(disc, lp(dp(act, 42f), dp(act, 42f)))
+            val zl = text(act, "زود", 10f, p.accent, true)
+            val zlp = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            zlp.topMargin = dp(act, 3f)
+            cell.addView(zl, zlp)
+            cell.layoutParams = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            cell.setOnClickListener { act.startActivity(Intent(act, AddActivity::class.java)) }
+            tap(cell, p.accent)
+            bb.addView(cell)
+            continue
         }
-        tab.layoutParams = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-        val idx = i
-        tab.setOnClickListener {
-            when (tabs[idx]) {
+        val on = name == active
+        val col = if (on) p.accent else p.muted
+        val cell = vcol(act)
+        cell.gravity = Gravity.CENTER
+        val pillBox = vcol(act)
+        pillBox.gravity = Gravity.CENTER
+        pillBox.setPadding(dp(act, 14f), dp(act, 6f), dp(act, 14f), dp(act, 6f))
+        if (on) pillBox.background = shape(act, p.trackBg, 18f)
+        pillBox.addView(IconView(act, kinds[i], col), lp(dp(act, 23f), dp(act, 23f)))
+        val lb = text(act, name, 10.5f, col, on)
+        val llp = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        llp.topMargin = dp(act, 2f)
+        pillBox.addView(lb, llp)
+        cell.addView(pillBox)
+        cell.layoutParams = lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        cell.setOnClickListener {
+            when (name) {
                 "الرئيسية" -> if (act !is MainActivity) act.startActivity(
                     Intent(act, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 )
@@ -350,24 +391,11 @@ fun buildScreen(act: Activity, back: Boolean, active: String): Screen {
                 else -> if (act !is ReportsActivity) act.startActivity(Intent(act, ReportsActivity::class.java))
             }
         }
-        bb.addView(tab)
+        bb.addView(cell)
     }
-    val blp = FrameLayout.LayoutParams(colW, dp(act, 64f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+    val blp = FrameLayout.LayoutParams(colW, dp(act, 76f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
     blp.bottomMargin = dp(act, 10f)
     root.addView(bb, blp)
-
-    // ---- FAB, above the bar ----
-    val fab = FrameLayout(act)
-    fab.background = shape(act, p.accent, 28f)
-    fab.elevation = dp(act, 16f).toFloat()
-    val plus = text(act, "+", 30f, p.onAccent, false)
-    plus.gravity = Gravity.CENTER
-    plus.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-    fab.addView(plus, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    val flp = FrameLayout.LayoutParams(dp(act, 56f), dp(act, 56f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-    flp.bottomMargin = dp(act, 42f)
-    root.addView(fab, flp)
-    fab.setOnClickListener { act.startActivity(Intent(act, AddActivity::class.java)) }
 
     act.setContentView(root)
     return Screen(act, p, db, root, content)
@@ -384,7 +412,7 @@ fun pill(c: Context, p: Pal, label: String, filled: Boolean, onClick: () -> Unit
     t.gravity = Gravity.CENTER
     t.setPadding(dp(c, 18f), dp(c, 13f), dp(c, 18f), dp(c, 13f))
     t.minimumHeight = dp(c, 48f)
-    t.background = if (filled) shape(c, p.accent, 24f) else shape(c, p.surface, 24f, p.accent, 1.2f)
+    t.background = if (filled) shape(c, p.accent, 18f) else shape(c, p.surface, 18f, p.accent, 1.2f)
     t.setOnClickListener { onClick() }
     tap(t, if (filled) 0xFFFFFFFF.toInt() else p.accent)
     return t

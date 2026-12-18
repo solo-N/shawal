@@ -46,6 +46,34 @@ fun statCard(c: android.content.Context, p: Pal, title: String, note: String, va
     return row
 }
 
+fun figTile(c: android.content.Context, p: Pal, kind: String, title: String, note: String,
+            value: View, onClick: () -> Unit): View {
+    val box = card(c, p)
+    box.setPadding(dp(c, 12f), dp(c, 12f), dp(c, 12f), dp(c, 12f))
+    val top = vrow(c)
+    val tile = FrameLayout(c)
+    tile.background = shape(c, p.trackBg, 11f)
+    tile.addView(IconView(c, kind, p.ink), FrameLayout.LayoutParams(dp(c, 19f), dp(c, 19f), Gravity.CENTER))
+    top.addView(tile, lp(dp(c, 34f), dp(c, 34f)))
+    top.addView(View(c), lp(0, 0, 1f))
+    top.addView(text(c, title, 12f, p.muted, true))
+    box.addView(top)
+    val vlp = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    vlp.topMargin = dp(c, 9f)
+    box.addView(value, vlp)
+    atStart(value)
+    if (note.isNotEmpty()) {
+        val n = text(c, note, 11f, p.muted)
+        val nlp = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        nlp.topMargin = dp(c, 3f)
+        box.addView(n, nlp)
+        atStart(n)
+    }
+    box.setOnClickListener { onClick() }
+    tap(box, p.ink)
+    return box
+}
+
 class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -126,11 +154,23 @@ class MainActivity : Activity() {
         clp.topMargin = dp(this, 14f)
         h.addView(cap, clp)
 
+        c.addView(h, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // ---- the month, on its own card ----
+        val chc = card(this, p)
+        chc.setPadding(dp(this, 14f), dp(this, 12f), dp(this, 14f), dp(this, 10f))
+        val chr = vrow(this)
+        chr.addView(text(this, "الشهر يوم بيوم", 16f, p.ink, true))
+        chr.addView(View(this), lp(0, 0, 1f))
+        chr.addView(text(this, "فاضل " + (dim - today) + " يوم", 12f, p.muted))
+        chc.addView(chr)
         val dl = DayLine(this, p, days, dim, today)
         val dllp = lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(this, 58f))
         dllp.topMargin = dp(this, 6f)
-        h.addView(dl, dllp)
-        c.addView(h, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        chc.addView(dl, dllp)
+        val chlp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        chlp.topMargin = dp(this, 10f)
+        c.addView(chc, chlp)
 
         // ---- budget ----
         val bc = card(this, p)
@@ -168,59 +208,58 @@ class MainActivity : Activity() {
         bclp.topMargin = dp(this, 10f)
         c.addView(bc, bclp)
 
-        // ---- debts ----
+        // ---- four figures, two by two ----
         val debts = db.debts()
         val owedToMe = debts.filter { it.dir == 1 }.sumOf { it.cents }
         val iOwe = debts.filter { it.dir == 0 }.sumOf { it.cents }
         val net = iOwe - owedToMe
-        c.addView(
-            statCard(
-                this, p, "الحساب مع الناس",
-                "ليّا " + money(owedToMe) + " · عليّ " + money(iOwe),
-                if (debts.isEmpty()) text(this, "مفيش", 13f, p.muted)
-                else moneyPair(this, Math.abs(net), 19f, if (net > 0) p.bad else p.ink, p.muted, 12f)
-            ) { startActivity(Intent(this, DebtsActivity::class.java)) }
-                .also { it.layoutParams = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { l -> l.topMargin = dp(this, 10f) } }
-        )
+        val debtsTile = figTile(
+            this, p, "people", "الحساب مع الناس",
+            if (debts.isEmpty()) "مفيش حساب" else "ليّا " + money(owedToMe) + " · عليّ " + money(iOwe),
+            if (debts.isEmpty()) text(this, "مفيش", 19f, p.muted)
+            else moneyPair(this, Math.abs(net), 19f, if (net > 0) p.bad else p.ink, p.muted, 12f)
+        ) { startActivity(Intent(this, DebtsActivity::class.java)) }
 
-        // ---- nearest goal ----
         val goals = db.goals()
-        val open = goals.filter { it.target > 0 && it.saved < it.target }
-        val near = open.maxByOrNull { it.saved.toDouble() / it.target }
-        val goalCard = statCard(
-            this, p,
+        val openGoals = goals.filter { it.target > 0 && it.saved < it.target }
+        val near = openGoals.maxByOrNull { it.saved.toDouble() / it.target }
+        val goalsTile = figTile(
+            this, p, "target",
             if (near != null) "أقرب هدف: " + near.name else "أهداف التوفير",
             if (near != null) money(near.saved) + " من " + money(near.target)
             else if (goals.isEmpty()) "لسه مفيش هدف" else "كل الأهداف خلصت",
             if (near != null) num(this, pct(near.saved, near.target).toString() + "%", 19f, p.accent)
-            else text(this, "", 13f, p.muted)
+            else text(this, "لسه", 19f, p.muted)
         ) { startActivity(Intent(this, GoalsActivity::class.java)) }
-        val gclp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        gclp.topMargin = dp(this, 10f)
-        c.addView(goalCard, gclp)
 
-        // ---- gold ----
         val goldTotal = db.goldTotal()
         val grams = db.goldRows().sumOf { it.grams }
-        val goldCard = statCard(
-            this, p, "الدهب والزكاة",
+        val goldTile = figTile(
+            this, p, "coin", "الدهب والزكاة",
             if (grams > 0) String.format(java.util.Locale.US, "%.2f", grams) + " جرام" else "لسه مفيش جرامات",
             moneyPair(this, goldTotal, 19f, p.special, p.muted, 12f)
         ) { startActivity(Intent(this, GoldActivity::class.java)) }
-        val goldlp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        goldlp.topMargin = dp(this, 10f)
-        c.addView(goldCard, goldlp)
 
-        // ---- reports ----
         val last = db.spentLastMonth()
-        val repCard = statCard(
-            this, p, "تقارير الشهر",
+        val repTile = figTile(
+            this, p, "chart", "تقارير الشهر",
             if (last > 0) (if (spent < last) "أقل من الشهر اللي فات بـ " else "أكتر من الشهر اللي فات بـ ") + money(Math.abs(last - spent))
             else "فين راحت الفلوس",
             moneyPair(this, spent, 19f, p.ink, p.muted, 12f)
         ) { startActivity(Intent(this, ReportsActivity::class.java)) }
-        val replp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        replp.topMargin = dp(this, 10f)
-        c.addView(repCard, replp)
+
+        val row1 = vrow(this)
+        row1.addView(debtsTile, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginEnd = dp(this, 5f) })
+        row1.addView(goalsTile, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginStart = dp(this, 5f) })
+        val r1lp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        r1lp.topMargin = dp(this, 10f)
+        c.addView(row1, r1lp)
+
+        val row2 = vrow(this)
+        row2.addView(goldTile, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginEnd = dp(this, 5f) })
+        row2.addView(repTile, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { it.marginStart = dp(this, 5f) })
+        val r2lp = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        r2lp.topMargin = dp(this, 10f)
+        c.addView(row2, r2lp)
     }
 }
